@@ -1,5 +1,11 @@
-// 词库数据（从外部 JSON 加载）
-let WORD_DATABASE = [];
+// 配置
+const VOCAB_URL = 'words-cet46.json';
+const STORAGE_KEY = 'vocabulary-progress';
+const NEW_WORDS_PER_DAY = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// 词库数据（从外部 JSON 加载后填充）
+let wordDatabase = [];
 
 // 语音合成工具
 class SpeechHelper {
@@ -10,7 +16,6 @@ class SpeechHelper {
     }
 
     initVoice() {
-        // 等待语音列表加载
         const setVoice = () => {
             const voices = this.synth.getVoices();
             // 优先选择英文语音（美式或英式）
@@ -27,7 +32,6 @@ class SpeechHelper {
     }
 
     speak(text, rate = 0.9) {
-        // 停止当前播放
         this.synth.cancel();
 
         const utterance = new SpeechSynthesisUtterance(text);
@@ -49,24 +53,26 @@ class SpeechHelper {
 
 // SM-2 算法实现
 class SM2Algorithm {
-    static calculateNextReview(quality, repetitions, easeFactor, interval) {
-        // quality: 0-5，0最差，5最好
-        // repetitions: 连续正确次数
-        // easeFactor: 难度系数（初始2.5）
-        // interval: 当前间隔天数
+    /**
+     * @param {number} quality 0-5，0最差，5最好
+     * @param {{repetitions:number, easeFactor:number, interval:number}} prev
+     * @returns {{repetitions:number, easeFactor:number, interval:number, nextReview:string, lastReview:string}}
+     */
+    static calculateNextReview(quality, prev) {
+        const { repetitions, easeFactor, interval } = prev;
 
         let newEaseFactor = easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
         if (newEaseFactor < 1.3) newEaseFactor = 1.3;
 
-        let newRepetitions = repetitions;
-        let newInterval = interval;
+        let newRepetitions;
+        let newInterval;
 
         if (quality < 3) {
             // 回答错误，重置
             newRepetitions = 0;
             newInterval = 1;
         } else {
-            newRepetitions += 1;
+            newRepetitions = repetitions + 1;
             if (newRepetitions === 1) {
                 newInterval = 1;
             } else if (newRepetitions === 2) {
@@ -76,11 +82,13 @@ class SM2Algorithm {
             }
         }
 
+        const now = new Date();
         return {
             repetitions: newRepetitions,
             easeFactor: newEaseFactor,
             interval: newInterval,
-            nextReview: new Date(Date.now() + newInterval * 24 * 60 * 60 * 1000)
+            lastReview: now.toISOString(),
+            nextReview: new Date(now.getTime() + newInterval * DAY_MS).toISOString(),
         };
     }
 }
@@ -88,46 +96,50 @@ class SM2Algorithm {
 // 应用状态管理
 class VocabularyApp {
     constructor() {
-        this.loadProgress();
+        this.progress = this.loadProgress();
         this.todayQueue = [];
         this.currentWordIndex = 0;
         this.todayLearned = 0;
-        this.NEW_WORDS_PER_DAY = 10;
     }
 
     loadProgress() {
-        const saved = localStorage.getItem('vocabulary-progress');
-        this.progress = saved ? JSON.parse(saved) : {};
+        const saved = localStorage.getItem(STORAGE_KEY);
+        return saved ? JSON.parse(saved) : {};
     }
 
     saveProgress() {
-        localStorage.setItem('vocabulary-progress', JSON.stringify(this.progress));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
     }
 
-    getTodayQueue() {
-        const today = new Date().toDateString();
+    /** 重新开始一轮学习：组装今日队列、重置计数。返回队列长度。 */
+    startNewSession() {
+        this.todayQueue = this.buildTodayQueue();
+        this.currentWordIndex = 0;
+        this.todayLearned = 0;
+        return this.todayQueue.length;
+    }
+
+    buildTodayQueue() {
+        const now = new Date();
         const queue = [];
 
-        // 1. 加载需要复习的单词
-        WORD_DATABASE.forEach((wordData, index) => {
-            const progress = this.progress[wordData.word];
-            if (progress && progress.nextReview) {
-                const nextReviewDate = new Date(progress.nextReview);
-                if (nextReviewDate <= new Date()) {
-                    queue.push({ ...wordData, index, isReview: true });
-                }
+        // 1. 到期需要复习的单词
+        for (const wordData of wordDatabase) {
+            const p = this.progress[wordData.word];
+            if (p && p.nextReview && new Date(p.nextReview) <= now) {
+                queue.push({ ...wordData, isReview: true });
             }
-        });
+        }
 
-        // 2. 加载新单词
-        let newWordsCount = 0;
-        WORD_DATABASE.forEach((wordData, index) => {
-            if (newWordsCount >= this.NEW_WORDS_PER_DAY) return;
+        // 2. 新单词（每日上限）
+        let newCount = 0;
+        for (const wordData of wordDatabase) {
+            if (newCount >= NEW_WORDS_PER_DAY) break;
             if (!this.progress[wordData.word]) {
-                queue.push({ ...wordData, index, isReview: false });
-                newWordsCount++;
+                queue.push({ ...wordData, isReview: false });
+                newCount++;
             }
-        });
+        }
 
         // 打乱顺序
         return queue.sort(() => Math.random() - 0.5);
@@ -141,24 +153,13 @@ class VocabularyApp {
         const currentWord = this.getCurrentWord();
         if (!currentWord) return;
 
-        const wordProgress = this.progress[currentWord.word] || {
+        const prev = this.progress[currentWord.word] || {
             repetitions: 0,
             easeFactor: 2.5,
-            interval: 0
+            interval: 0,
         };
 
-        const result = SM2Algorithm.calculateNextReview(
-            quality,
-            wordProgress.repetitions,
-            wordProgress.easeFactor,
-            wordProgress.interval
-        );
-
-        this.progress[currentWord.word] = {
-            ...result,
-            lastReview: new Date(),
-            nextReview: result.nextReview.toISOString()
-        };
+        this.progress[currentWord.word] = SM2Algorithm.calculateNextReview(quality, prev);
 
         this.saveProgress();
         this.todayLearned++;
@@ -170,11 +171,10 @@ class VocabularyApp {
     }
 
     getStats() {
-        const totalLearned = Object.keys(this.progress).length;
         return {
             todayLearned: this.todayLearned,
-            totalLearned: totalLearned,
-            remaining: Math.max(0, this.todayQueue.length - this.currentWordIndex)
+            totalLearned: Object.keys(this.progress).length,
+            remaining: Math.max(0, this.todayQueue.length - this.currentWordIndex),
         };
     }
 }
@@ -218,7 +218,7 @@ class UIController {
 
         document.querySelectorAll('#feedback-buttons .btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                const quality = parseInt(e.target.dataset.quality);
+                const quality = parseInt(e.target.dataset.quality, 10);
                 this.submitFeedback(quality);
             });
         });
@@ -230,11 +230,8 @@ class UIController {
     }
 
     startStudy() {
-        this.app.todayQueue = this.app.getTodayQueue();
-        this.app.currentWordIndex = 0;
-        this.app.todayLearned = 0;
-
-        if (this.app.todayQueue.length === 0) {
+        const queueLength = this.app.startNewSession();
+        if (queueLength === 0) {
             alert('今天没有需要学习的单词！');
             return;
         }
@@ -254,9 +251,11 @@ class UIController {
 
         const word = this.app.getCurrentWord();
         this.wordEl.textContent = word.word;
-        this.phoneticEl.textContent = word.phonetic;
-        this.definitionEl.textContent = word.definition;
-        this.exampleEl.textContent = word.example;
+        this.phoneticEl.textContent = word.phonetic || '';
+        this.phoneticEl.classList.toggle('hidden', !word.phonetic);
+        this.definitionEl.textContent = word.definition || '';
+        this.exampleEl.textContent = word.example || '';
+        this.exampleEl.classList.toggle('hidden', !word.example);
 
         this.answerSection.classList.add('hidden');
         this.feedbackButtons.classList.add('hidden');
@@ -297,13 +296,13 @@ class UIController {
 // 加载词库
 async function loadWordDatabase() {
     try {
-        const response = await fetch('words-cet4-full.json');
-        if (!response.ok) throw new Error('Failed to load vocabulary');
-        WORD_DATABASE = await response.json();
-        console.log(`Loaded ${WORD_DATABASE.length} words`);
+        const response = await fetch(VOCAB_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        wordDatabase = await response.json();
+        console.log(`Loaded ${wordDatabase.length} words`);
     } catch (error) {
         console.error('Failed to load vocabulary:', error);
-        alert('词库加载失败，请检查 words-cet4-full.json 文件是否存在');
+        alert(`词库加载失败，请检查 ${VOCAB_URL} 文件是否存在`);
     }
 }
 
@@ -311,5 +310,5 @@ async function loadWordDatabase() {
 document.addEventListener('DOMContentLoaded', async () => {
     await loadWordDatabase();
     const app = new VocabularyApp();
-    const ui = new UIController(app);
+    new UIController(app);
 });

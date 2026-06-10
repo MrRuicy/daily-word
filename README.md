@@ -4,11 +4,11 @@
 
 ## 核心功能
 
-✅ **SM-2 算法** - 科学的间隔重复记忆算法  
-✅ **音频发音** - 浏览器原生 TTS，自动朗读单词  
-✅ **本地存储** - localStorage 保存学习进度  
-✅ **四级词库** - 50个四级高频词汇（可扩展）  
-✅ **卡片学习** - 先看单词 → 显示释义 → 自评掌握度
+- **SM-2 算法** - 科学的间隔重复记忆算法
+- **音频发音** - 浏览器原生 TTS，自动朗读单词
+- **本地存储** - localStorage 保存学习进度
+- **四六级完整词库** - CET-4 (4535 词) + CET-6 (1150 词)，共 5685 词
+- **卡片学习** - 先看单词 → 显示释义 → 自评掌握度
 
 ## 快速开始
 
@@ -16,7 +16,7 @@
 
 ```bash
 # 进入项目目录
-cd d:/AI_Project/daily-word
+cd /path/to/daily-word
 
 # 启动 Python HTTP 服务器
 python -m http.server 8000
@@ -25,21 +25,26 @@ python -m http.server 8000
 http://localhost:8000
 ```
 
+Windows 用户也可以直接双击 `start.bat`。
+
 ### 方式2：浏览器扩展（避免 CORS）
 
-安装 Chrome 扩展 "Web Server for Chrome" 或 "Live Server" VSCode 插件
+安装 Chrome 扩展 "Web Server for Chrome" 或 "Live Server" VSCode 插件。
 
 ## 文件结构
 
 ```
 daily-word/
 ├── index.html              # 主页面
-├── app.js                  # 核心逻辑（SM-2 算法）
+├── app.js                  # 核心逻辑（SM-2 算法 + UI 控制）
 ├── style.css               # 样式
-├── words-cet4-full.json    # 词库文件（50词）
+├── words-cet46.json        # 应用加载的合并词库（CET-4 + CET-6, 5685 词）
+├── words-cet4.json         # 仅 CET-4 (4535 词)
+├── words-cet6.json         # 仅 CET-6 (1150 词，已去重)
+├── data/sources/           # 词库构建源数据（mahavivo/english-wordlists）
+├── build_vocab.py          # 词库构建脚本（解析源数据 → JSON）
 ├── test.html               # 学习进度查看器
-├── check-setup.html        # 应用调试工具
-└── generate_words.py       # 词库生成脚本
+└── start.bat               # Windows 一键启动脚本
 ```
 
 ## 使用流程
@@ -53,33 +58,35 @@ daily-word/
 
 ## 学习机制
 
-- **每日新词**：10个新单词
+- **每日新词**：10 个新单词（可在 `app.js` 中调整 `NEW_WORDS_PER_DAY`）
 - **复习旧词**：到期需要复习的单词
 - **复习间隔**：
-  - 不认识 → 1天后
-  - 模糊/熟练 → 1天 → 6天 → 指数增长
+  - 不认识 → 1 天后
+  - 模糊/熟练 → 1 天 → 6 天 → 指数增长
   - 连续答对 → 间隔越来越长
 
 ## 调试工具
 
 ### 查看学习进度
+
 打开 `test.html` 查看每个单词的：
 - 连续答对次数
-- 复习间隔
+- 复习间隔（天）
 - 难度系数
 - 下次复习时间
 
-### 应用诊断
-打开 `check-setup.html` 检测：
-- 词库文件加载
-- localStorage 可用性
-- 语音 API 状态
-- 资源文件完整性
+### 重置学习进度
+
+浏览器控制台执行：
+```javascript
+localStorage.removeItem('vocabulary-progress');
+```
 
 ## 扩展词库
 
 ### 方法1：手动添加
-编辑 `words-cet4-full.json`，按格式添加：
+
+编辑 `words-cet46.json`，按格式添加：
 ```json
 {
   "word": "example",
@@ -90,16 +97,20 @@ daily-word/
 }
 ```
 
-### 方法2：使用开源词典
-推荐 ECDICT（含音标、释义、例句）：
-https://github.com/skywind3000/ECDICT
+### 方法2：重新构建
 
-下载 CSV 文件后，用 Python 脚本转换为 JSON 格式。
-
-### 方法3：运行生成脚本
 ```bash
-python generate_words.py
+python build_vocab.py
 ```
+
+`build_vocab.py` 解析 `data/sources/` 下的源词表，合并旧词库中的人工例句，
+重新生成 `words-cet4.json`、`words-cet6.json`、`words-cet46.json` 三个文件。
+源词表来自开源项目 [mahavivo/english-wordlists](https://github.com/mahavivo/english-wordlists)。
+
+### 方法3：使用其他开源词典
+
+推荐 [ECDICT](https://github.com/skywind3000/ECDICT)（含音标、释义、例句）。
+下载 CSV 文件后，可参考 `build_vocab.py` 写转换脚本。
 
 ## 技术架构
 
@@ -111,17 +122,16 @@ python generate_words.py
 
 ## 浏览器兼容性
 
-- ✅ Chrome/Edge 80+
+- ✅ Chrome / Edge 80+
 - ✅ Firefox 75+
 - ✅ Safari 14+
 - ⚠️ 需要启用 JavaScript
-- ⚠️ 需要通过 HTTP(S) 访问（fetch API 限制）
+- ⚠️ 需要通过 HTTP(S) 访问（`fetch` 不支持 `file://` 协议）
 
 ## 下一步优化建议
 
 ### 短期
-- [ ] 添加更多词库（扩展到 4500 词）
-- [ ] 支持自定义每日新词数量
+- [ ] 支持自定义每日新词数量（UI）
 - [ ] 添加学习统计图表
 - [ ] 错词本功能
 
@@ -132,29 +142,21 @@ python generate_words.py
 - [ ] 暗黑模式
 
 ### 长期
-- [ ] 云端同步（Supabase/Firebase）
+- [ ] 云端同步（Supabase / Firebase）
 - [ ] 账号体系
-- [ ] 打卡分享功能
-- [ ] 移植为小程序/App
+- [ ] 移植为小程序 / App（参见 `MINIPROGRAM_GUIDE.md`）
 
 ## 常见问题
 
-**Q: 为什么词库加载失败？**  
-A: 需要通过 HTTP 服务器访问，不能直接双击 HTML 文件。
+**Q: 为什么词库加载失败？**
+需要通过 HTTP 服务器访问，不能直接双击 HTML 文件。
 
-**Q: 为什么没有发音？**  
-A: 检查浏览器是否支持 Web Speech API，部分浏览器需要用户交互后才能播放语音。
+**Q: 为什么没有发音？**
+检查浏览器是否支持 Web Speech API，部分浏览器需要用户交互后才能播放语音。
 
-**Q: 学习记录保存在哪里？**  
-A: 保存在浏览器 localStorage，清除浏览器数据会丢失。
-
-**Q: 如何重置学习进度？**  
-A: 打开 `check-setup.html`，点击"清空学习记录"按钮。
+**Q: 学习记录保存在哪里？**
+保存在浏览器 localStorage，清除浏览器数据会丢失。
 
 ## 许可证
 
 MIT License - 自由使用、修改、分发
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request
