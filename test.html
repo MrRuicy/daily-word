@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>进度查看器</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; }
+        table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #667eea; color: white; }
+    </style>
+</head>
+<body>
+    <h2>📊 学习进度查看器</h2>
+    <button onclick="loadProgress()">刷新数据</button>
+    <div id="output"></div>
+    <script>
+        function loadProgress() {
+            const data = localStorage.getItem('vocabulary-progress');
+            if (!data) {
+                document.getElementById('output').innerHTML = '<p>暂无学习记录</p>';
+                return;
+            }
+            
+            const progress = JSON.parse(data);
+            const entries = Object.entries(progress);
+            
+            let html = `<p>已学习 <strong>${entries.length}</strong> 个单词</p>`;
+            html += '<table><tr><th>单词</th><th>连续正确</th><th>间隔(天)</th><th>难度系数</th><th>下次复习</th></tr>';
+            
+            entries.forEach(([word, data]) => {
+                const nextReview = new Date(data.nextReview).toLocaleDateString('zh-CN');
+                html += `<tr>
+                    <td>${word}</td>
+                    <td>${data.repetitions}</td>
+                    <td>${data.interval}</td>
+                    <td>${data.easeFactor.toFixed(2)}</td>
+                    <td>${nextReview}</td>
+                </tr>`;
+            });
+            
+            html += '</table>';
+            document.getElementById('output').innerHTML = html;
+        }
+        
+        loadProgress();
+    </script>
+</body>
+</html>

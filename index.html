@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日背单词</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📚 每日背单词</h1>
+            <div class="stats">
+                <span>今日：<strong id="today-count">0</strong></span>
+                <span>总计：<strong id="total-count">0</strong></span>
+            </div>
+        </header>
+
+        <main id="main-content">
+            <!-- 学习模式 -->
+            <div id="study-mode" class="hidden">
+                <div class="card">
+                    <div class="word-display">
+                        <div class="word-with-audio">
+                            <h2 id="word">Loading...</h2>
+                            <button type="button" id="speak-btn" class="btn-audio" title="发音">🔊</button>
+                        </div>
+                        <button type="button" id="show-answer" class="btn btn-primary">显示释义</button>
+                        <div id="answer-section" class="hidden">
+                            <div class="phonetic" id="phonetic"></div>
+                            <div class="definition" id="definition"></div>
+                            <div class="example" id="example"></div>
+                        </div>
+                    </div>
+                    <div id="feedback-buttons" class="hidden">
+                        <p>掌握程度：</p>
+                        <button type="button" class="btn btn-hard" data-quality="1">不认识</button>
+                        <button type="button" class="btn btn-good" data-quality="3">模糊</button>
+                        <button type="button" class="btn btn-easy" data-quality="5">熟练</button>
+                    </div>
+                </div>
+                <div class="progress">
+                    <span id="progress-text">剩余 0 个</span>
+                </div>
+            </div>
+
+            <!-- 完成界面 -->
+            <div id="complete-mode" class="hidden">
+                <div class="complete-message">
+                    <h2>🎉 今日任务完成！</h2>
+                    <p>已学习 <strong id="learned-count">0</strong> 个单词</p>
+                    <button type="button" id="continue-btn" class="btn btn-primary">继续学习</button>
+                </div>
+            </div>
+
+            <!-- 欢迎界面 -->
+            <div id="welcome-mode">
+                <div class="welcome">
+                    <h2>开始今天的学习</h2>
+                    <p>使用 SM-2 算法优化记忆效果</p>
+                    <button type="button" id="start-btn" class="btn btn-primary">开始背单词</button>
+                </div>
+            </div>
+        </main>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

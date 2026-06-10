@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+
+# 临时/调试文件（不需要部署）
+run-tests.js
+check-setup.html
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.vscode/
+.idea/
+
+# 本地服务器输出
+*.log
+
+# Claude 本地配置
+.claude/
